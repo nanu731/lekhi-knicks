@@ -212,3 +212,19 @@ class FilmReviewTests(unittest.TestCase):
                 review_film.main()
                 self.assertEqual((folder / "review-A-0.json").read_bytes(), first)
                 self.assertTrue((folder / "review-A-1.json").exists())
+
+
+class CueTests(unittest.TestCase):
+    def test_anchor(self):
+        from cues import cue
+
+        r = dict(game="401910071", event="1")
+        self.assertEqual(cue(r, {})[1], "unlocated")
+        self.assertTrue(cue(r, {("401910071", "1"): 12})[0].endswith("&t=4s"))
+        with self.assertRaises(ValueError):
+            cue(r, {("401910071", "1"): -1})
+
+    def test_period(self):
+        from screens import follow
+
+        self.assertIsNone(follow([attempt("0:01"), attempt("11:59", period="2")], 0))

@@ -9,5 +9,11 @@ if __name__ == "__main__":
     suite = unittest.defaultTestLoader.loadTestsFromModule(test_screen)
     if not unittest.TextTestRunner().run(suite).wasSuccessful():
         raise SystemExit("Screen tests failed")
-    for script in ("study000.py", "opportunities.py", "rotations.py"):
+    for script in (
+        "study000.py",
+        "opportunities.py",
+        "rotations.py",
+        "screens.py",
+        "cues.py",
+    ):
         runpy.run_path(str(Path(__file__).with_name(script)), run_name="__main__")
