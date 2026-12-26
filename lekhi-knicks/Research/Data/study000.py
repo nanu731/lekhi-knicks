@@ -123,6 +123,7 @@ def rotation(rows, book):
 def boundary_checks(rows):
     # Provider-specific consistency screens, never a possession reconstruction.
     flags = defaultdict(list)
+    fouls = {}
     previous = None
     anchor = None
     for r in rows:
@@ -146,17 +147,22 @@ def boundary_checks(rows):
             for k in ["is_turnover", "is_jump_ball", "is_free_throw", "is_foul"]
         ):
             anchor = None
+        # A replay challenge may separate the foul from its turnover entry.
+        stamp = (r["period_number"], r["clock_display_value"], r["team_id"])
+        if r["is_foul"] == "true" and r["foul_player_id"]:
+            fouls[stamp, r["foul_player_id"]] = r
+        if r["type_text"] == "Offensive Foul Turnover":
+            foul = fouls.pop((stamp, r["turnover_player_id"]), None)
+            if foul is None:
+                flags["unmatched_foul_turnover"].append(r["id"])
+            elif not (foul["possession_number"] and r["possession_number"]):
+                flags["missing_foul_turnover"].append([foul["id"], r["id"]])
+            elif foul["possession_number"] != r["possession_number"]:
+                flags["split_foul_turnover"].append([foul["id"], r["id"]])
         if not r["possession_number"]:
             flags["unlabelled"].append(r["id"])
             continue
         if previous and previous["period_number"] == r["period_number"]:
-            if (
-                previous["type_text"] == "Offensive Foul"
-                and r["type_text"] == "Offensive Foul Turnover"
-                and previous["clock_display_value"] == r["clock_display_value"]
-                and previous["possession_number"] != r["possession_number"]
-            ):
-                flags["split_foul_turnover"].append([previous["id"], r["id"]])
             switch = r["possession_number"] != previous["possession_number"]
             if (
                 r["is_rebound"] == "true"

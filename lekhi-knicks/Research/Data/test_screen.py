@@ -62,6 +62,8 @@ class TestScreen(unittest.TestCase):
             attempt("1:00"),
             id="1",
             type_text="Offensive Foul",
+            team_id="18",
+            foul_player_id="11",
             is_field_goal="false",
             is_foul="true",
             possession_number="1",
@@ -71,7 +73,33 @@ class TestScreen(unittest.TestCase):
             is_free_throw="false",
             offense_team_id="4",
         )
-        b = dict(a, id="2", type_text="Offensive Foul Turnover", possession_number="2")
+        b = dict(
+            a,
+            id="2",
+            is_foul="false",
+            turnover_player_id="11",
+            type_text="Offensive Foul Turnover",
+            possession_number="2",
+        )
+        pause = dict(b, id="3", type_text="Challenge")
+        for kind in ("Offensive Charge", "Loose Ball Foul"):
+            self.assertEqual(
+                boundary_checks([dict(a, type_text=kind), pause, b])[
+                    "split_foul_turnover"
+                ],
+                [["1", "2"]],
+            )
+        self.assertFalse(
+            boundary_checks([a, dict(b, turnover_player_id="12")])[
+                "split_foul_turnover"
+            ]
+        )
+        self.assertEqual(
+            boundary_checks([dict(a, possession_number=""), b])[
+                "missing_foul_turnover"
+            ],
+            [["1", "2"]],
+        )
         self.assertEqual(boundary_checks([a, b])["split_foul_turnover"], [["1", "2"]])
         self.assertFalse(
             boundary_checks([a, dict(b, possession_number="1")])["split_foul_turnover"]

@@ -175,6 +175,8 @@ def screen(rows):
     states, flags = lineups(rows)
     counts = Counter()
     decisions = []
+    fields = [key for key in rows[0] if key.endswith("player_id")] if rows else []
+    recorded = any(r[key] == HART for r in rows for key in fields)
     for r in rows:
         if r["team_id"] != NY:
             continue
@@ -187,16 +189,21 @@ def screen(rows):
             tag = (
                 "uncertain rotation"
                 if not states
+                else "no recorded participation"
+                if not recorded
                 else "on"
                 if HART in states[r["id"]]
                 else "off"
             )
             counts[tag] += 1
             decisions.append([r["game_id"], r["id"], tag])
+    checks = boundary_checks(rows)
     return dict(
         rotation_conflicts=flags,
         hart=counts,
-        split_pairs=boundary_checks(rows)["split_foul_turnover"],
+        split_pairs=checks["split_foul_turnover"],
+        missing_pairs=checks["missing_foul_turnover"],
+        unmatched_turnovers=checks["unmatched_foul_turnover"],
         boundaries=control_changes(rows),
     ), decisions
 
@@ -229,7 +236,8 @@ def main():
         if v["rotation_conflicts"]:
             print("unresolved", g, v["rotation_conflicts"][:5])
     print("Hart", sum((v["hart"] for v in report.values()), Counter()))
-    print("split", sum(len(v["split_pairs"]) for v in report.values()))
+    for key in ("split_pairs", "missing_pairs", "unmatched_turnovers"):
+        print(key, sum(len(v[key]) for v in report.values()))
     print(
         "boundary screens",
         sum((v["boundaries"]["screens"] for v in report.values()), Counter()),
