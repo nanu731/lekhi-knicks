@@ -159,3 +159,56 @@ class RotationChecks(unittest.TestCase):
         self.assertFalse(
             control_changes([a, dict(b, rebound_player_id="3")])["unresolved"]
         )
+
+
+class FilmReviewTests(unittest.TestCase):
+    def test_timing_and_blinding(self):
+        from review_film import record
+        from unittest.mock import patch
+
+        item = dict(game="1", period="2", clock="1:00", event="3")
+        for responses, complete in [
+            (["", "unknown"], False),
+            (["", "yes", "obstructed", "clip"], False),
+            (["", "yes", "visible", "no", "clip"], False),
+            (["", "yes", "visible", "yes", "clip", "help", "pass", "", ""], True),
+        ]:
+            fields = iter(responses)
+            with patch("builtins.print"):
+                review = record(
+                    item, "B", lambda _: next(fields), iter([10, 15]).__next__
+                )
+            self.assertEqual(review["seconds"], 5)
+            self.assertEqual("action" in review, complete)
+            self.assertNotIn("outcome", review)
+            if complete:
+                self.assertEqual(review["alternative"], "unknown")
+
+    def test_pause_and_resume(self):
+        from unittest.mock import patch
+        from tempfile import TemporaryDirectory
+        from pathlib import Path
+        import review_film
+
+        with TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            queue = "game,period,clock,event\n" + "".join(
+                f"1,2,1:00,{i}\n" for i in range(20)
+            )
+            (folder / "film_queue.csv").write_text(queue)
+            with (
+                patch.object(review_film, "OUT", folder),
+                patch("sys.argv", ["review_film.py", "A"]),
+                patch("builtins.print"),
+                patch("builtins.input", return_value="q"),
+                patch.object(
+                    review_film,
+                    "record",
+                    side_effect=lambda item, user: dict(item, reviewer=user),
+                ),
+            ):
+                review_film.main()
+                first = (folder / "review-A-0.json").read_bytes()
+                review_film.main()
+                self.assertEqual((folder / "review-A-0.json").read_bytes(), first)
+                self.assertTrue((folder / "review-A-1.json").exists())
