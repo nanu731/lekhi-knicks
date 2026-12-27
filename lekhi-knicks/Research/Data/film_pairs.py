@@ -3,6 +3,7 @@
 import argparse
 import csv
 import hashlib
+import json
 import os
 import subprocess
 import tempfile
@@ -165,6 +166,7 @@ def main():
         action="store_true",
         help="Use the frozen shortlist.csv without changing the companion queue.",
     )
+    parser.add_argument("--stable-sources", type=json.loads, help=argparse.SUPPRESS)
     args = parser.parse_args()
     if args.locked and args.include:
         parser.error("Cannot add events to a locked shortlist")
@@ -193,6 +195,14 @@ def main():
         if sources and args.export:
             source = sources[0]
             before = source.stat().st_ctime_ns
+            if args.stable_sources is not None:
+                info = source.stat()
+                if args.stable_sources.get(source.name) != [
+                    info.st_size,
+                    info.st_mtime_ns,
+                    before,
+                ]:
+                    raise ValueError("Intake changed during scan")
             runs = scan(source)
         for r in pool:
             bounds = window(runs, r) if runs is not None else None
