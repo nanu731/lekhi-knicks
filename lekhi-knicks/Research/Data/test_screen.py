@@ -228,3 +228,28 @@ class CueTests(unittest.TestCase):
         from screens import follow
 
         self.assertIsNone(follow([attempt("0:01"), attempt("11:59", period="2")], 0))
+
+
+class ClockTests(unittest.TestCase):
+    def test_clock_reader(self):
+        from local_film import observation
+
+        self.assertEqual(observation("2.0\t1st 09:03"), (2.0, "1", 543))
+        self.assertIsNone(observation("2.0\tQ1 10:01 9:01"))
+        self.assertIsNone(observation("2.0\tQ1 Q2 9:01"))
+        self.assertIsNone(observation("2.0\t11:08"))
+        self.assertIsNone(observation("2.0\tQ1 12:32"))
+
+    def test_clock_cuts(self):
+        from local_film import match, locate
+
+        run = [(i, "1", 678 - i) for i in range(14)]
+
+        def lookup(data):
+            return locate(match(data), "1", "11:08")
+
+        self.assertEqual(lookup(run), ("clock candidate", 10))
+        self.assertEqual(lookup(run + run)[0], "ambiguous")
+        self.assertEqual(lookup(run[:9] + run[10:])[0], "short or cut")
+        self.assertEqual(lookup(run[:9] + run[12:])[0], "unlocated")
+        self.assertEqual(lookup(run[:10] + [run[9]] + run[10:])[0], "short or cut")
