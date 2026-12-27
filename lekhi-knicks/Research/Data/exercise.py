@@ -9,7 +9,10 @@ with tempfile.TemporaryDirectory() as td:
 
     def swift(name, *args):
         return subprocess.check_output(
-            ["swift", str(Path(__file__).with_name(name)), *args], text=True
+            ["swift", str(Path(__file__).resolve().with_name(name)), *args],
+            text=True,
+            cwd=path,
+            timeout=120,
         )
 
     src = path / "sim.mov"
@@ -34,3 +37,9 @@ with tempfile.TemporaryDirectory() as td:
         "bytes",
         clip.stat().st_size,
     )
+
+    masked = "123456789abcdeffedcb.mov"
+    swift("mask.swift", clip, masked, "6", "0.25")
+    stripped = swift("clocks.swift", path / masked).splitlines()
+    assert len(stripped) == 6 and not any(observation(line) for line in stripped)
+    print("Synthetic masked prefix", len(stripped), "seconds, no clock visible to OCR")
