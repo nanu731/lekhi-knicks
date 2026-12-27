@@ -253,3 +253,45 @@ class ClockTests(unittest.TestCase):
         self.assertEqual(lookup(run[:9] + run[10:])[0], "short or cut")
         self.assertEqual(lookup(run[:9] + run[12:])[0], "unlocated")
         self.assertEqual(lookup(run[:10] + [run[9]] + run[10:])[0], "short or cut")
+
+
+class ComparisonTests(unittest.TestCase):
+    def test_repeat_expectation(self):
+        from comparisons import repeat_counts
+        from collections import Counter
+        import itertools
+
+        ids = "AABC"
+        counts = Counter()
+        repeat_counts(
+            [
+                dict(team_id="18", shooter_player_id=i, is_field_goal="true")
+                for i in ids
+            ],
+            counts,
+        )
+        expected = (
+            sum(
+                sum(x == y for x, y in zip(p, p[1:]))
+                for p in itertools.permutations(ids)
+            )
+            / 24
+        )
+        self.assertEqual(counts["expected"], expected)
+        self.assertEqual(counts["repeat"], 1)
+
+    def test_transition(self):
+        from comparisons import after_board
+
+        start = dict(clock_display_value="1:00")
+        end = dict(team_id="4", clock_display_value="0:53", is_field_goal="true")
+        self.assertEqual(after_board([start, end], 0), "early shot")
+        self.assertEqual(
+            after_board([start, dict(end, clock_display_value="0:52")], 0),
+            "no early shot",
+        )
+        stop = dict(end, is_field_goal="false", is_turnover="true")
+        self.assertEqual(after_board([start, stop, end], 0), "interrupted")
+        self.assertEqual(
+            after_board([dict(start, clock_display_value="0:02")], 0), "short period"
+        )

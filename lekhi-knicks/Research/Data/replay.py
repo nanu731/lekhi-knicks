@@ -15,5 +15,7 @@ if __name__ == "__main__":
         "rotations.py",
         "screens.py",
         "cues.py",
+        "comparisons.py",
+        "local_film.py",
     ):
         runpy.run_path(str(Path(__file__).with_name(script)), run_name="__main__")
