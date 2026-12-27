@@ -295,3 +295,37 @@ class ComparisonTests(unittest.TestCase):
         self.assertEqual(
             after_board([dict(start, clock_display_value="0:02")], 0), "short period"
         )
+
+
+class AutomationChecks(unittest.TestCase):
+    def test_stable_inputs_only(self):
+        import automatic
+        from unittest.mock import patch
+        from tempfile import TemporaryDirectory
+        from pathlib import Path
+        import json
+
+        with (
+            TemporaryDirectory() as folder,
+            patch.object(automatic, "STATUS", Path(folder) / "status.json"),
+            patch.object(automatic, "snapshot", return_value="a") as snapshot,
+            patch.object(automatic.subprocess, "run") as run,
+            patch.object(automatic, "read", return_value=[]),
+        ):
+            run.return_value.returncode = 0
+            automatic.main()
+            run.assert_not_called()
+            automatic.main()
+            automatic.main()
+            run.assert_called_once()
+            self.assertFalse(json.loads(automatic.STATUS.read_text())["promotion"])
+            snapshot.return_value = "b"
+            automatic.main()
+            run.assert_called_once()
+            run.return_value.returncode = 1
+            run.return_value.stderr = "error"
+            with self.assertRaises(RuntimeError):
+                automatic.main()
+            self.assertEqual(
+                json.loads(automatic.STATUS.read_text())["state"], "failed"
+            )
