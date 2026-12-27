@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; font-src 'self' file:; form-action 'none'; base-uri 'none'">
+<title>Knicks · Replay companion</title>
+<style>
+@font-face{font-family:Display;src:url(fonts/font-fraunces-100-900-normal-16801a6af5971d1a.woff2)}
+@font-face{font-family:Mono;src:url(fonts/font-mono-500-normal-latin-d24207bc4518df49.woff2)}
+@font-face{font-family:Book;src:url(fonts/font-serif-400-normal-latin-897290643b748133.woff2)}
+*{box-sizing:border-box}
+body{margin:0;--ink:#14532d;--rust:#913819;--rule:#b8a97f;background:#f2e9ce;color:var(--ink);font:17px/1.4 Book,Georgia,serif}
+header{background:var(--ink);color:#fff4d5}
+header div,main{width:min(94%,1030px);margin:auto}
+header div,.row{display:flex;align-items:center;justify-content:space-between;gap:.6rem;flex-wrap:wrap}
+header div{padding:14px 0;font:600 1.28rem Display,serif}
+h1,h2{font:600 clamp(1.8rem,4vw,2.6rem)/1.1 Display,Georgia,serif;letter-spacing:-.035em;margin:.35em 0}
+h2{font-size:1.5rem}
+p{margin:.45rem 0 .75rem}
+small,label,button,select,input,summary,.tag{font:500 .83rem/1.4 Mono,monospace}
+label{display:block;margin:.35rem 0}
+summary,button,select{cursor:pointer}
+button,select,input,textarea{display:block;color:inherit;max-width:100%;border:1px solid var(--rule);background:#fff9e7;padding:.62rem .7rem;border-radius:4px;min-height:42px}
+textarea{resize:vertical;width:100%;font:1rem/1.35 Book,serif}
+button{background:transparent;border-color:var(--ink)}
+button:disabled{opacity:.5;cursor:default}
+button.main,button:hover:enabled{background:var(--ink);color:white}
+:focus-visible{outline:3px solid #1463a6;outline-offset:3px}
+.tag,#error,#message{color:var(--rust)}
+.controls{display:grid;grid-template-columns:2fr 1.7fr 1.15fr .55fr;gap:.7rem}
+select{width:100%;margin-top:.35rem}
+.layout{display:grid;grid-template-columns:1fr 1.12fr;gap:2rem;border-top:2px solid var(--ink);margin-top:1.1rem;padding:1.1rem 0}
+#begin{font:600 clamp(2.8rem,6vw,4.1rem)/1.1 Display,Georgia,serif;letter-spacing:-.05em}
+#cue{font-size:1.15rem;margin:1rem 0}
+hr,details{border:0;border-top:1px solid var(--rule);margin:.9rem 0;padding-top:.75rem}
+#note,#rating{margin:.35rem 0 .8rem}
+#stored{overflow-wrap:anywhere;white-space:pre-wrap}
+#seek{display:flex;align-items:end;gap:.6rem;flex-wrap:wrap}
+#seek input{width:7.4rem;margin-top:.35rem}
+#seek label{margin:0}
+#seek select{width:5rem}
+footer{padding-bottom:1rem}
+a{color:var(--rust);text-underline-offset:3px}
+progress{width:100%;height:.5rem;accent-color:var(--ink)}
+@media(max-width:760px){.layout{grid-template-columns:1fr;gap:1.2rem}.controls{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:.2rem .55rem}.controls label:nth-child(-n+2){grid-column:1/-1}main,header div{width:91%}button,select,input{font-size:.81rem}header small{font-size:.73rem}}
+</style>
+<header><div>NSL Analytics <small>Knicks &nbsp; / &nbsp; Offline review</small></div></header>
+<main>
+<h1>Replay companion</h1>
+<p>Open permitted footage separately. Use the scoreboard clock. Pause before the decision and record what you can see.</p>
+<div class="controls">
+<label>Game<select id="game"></select></label>
+<label>Focus<select id="study"><option value="all">All four questions</option><option value="PD03">PD03 · Anunoby at the rim</option><option value="TS06">TS06 · Answering a three</option><option value="TS05">TS05 · Cut coverage</option><option value="PD07">PD07 · Brunson’s floater</option></select></label>
+<label>Sample<select id="sample"><option value="priority">Shortlist</option><option value="all">All candidates</option></select></label>
+<label>Reviewer<select id="reviewer"><option>A</option><option>B</option></select></label>
+</div>
+<small id="access"></small>
+<div class="layout">
+<section aria-label="Playback cues">
+<div class="row"><small class="tag">Start watching at</small><small id="position"></small></div>
+<div id="begin" aria-live="polite"></div>
+<div id="target"></div>
+<div id="cue"></div>
+<div class="row"><button id="prev">← Back</button><button id="next">Next →</button><button id="skip">Next unrated</button></div>
+<progress id="progress" aria-label="Reviews saved"></progress><small id="count"></small>
+<hr>
+<form id="seek">
+<label>Period<select id="quarter"></select></label>
+<label>Game clock<input id="time" placeholder="9:35" autocomplete="off" required></label>
+<button>Find next</button>
+</form>
+<small id="message" role="status"></small>
+</section>
+<section aria-label="Record observation">
+<h2>What did you see?</h2>
+<form id="form">
+<label>Visibility<select id="rating" required>
+<option value="">Choose one</option>
+<option>Clear before outcome</option>
+<option>Outcome already visible</option>
+<option>Partial or obstructed</option>
+<option>Missing or wrong play</option>
+</select></label>
+<label>Decision, alternative and uncertainty
+<textarea id="note" rows="4" maxlength="1400" placeholder="Describe the defender, the first available option and what was off camera."></textarea></label>
+<button id="save" class="main">Save observation</button>
+</form>
+<div id="saved" hidden><p id="stored"></p><button id="reveal">Reveal play log</button><p id="result" hidden></p></div>
+<p id="error" role="alert"></p>
+<small>Saved entries lock before reveal. Use separate browser profiles for independent reviews. Export before changing browser or moving this page.</small>
+</section>
+</div>
+<footer>
+<div class="row"><button id="export">Export my notes · JSON</button><a href="Film.html">See illustrated examples after review ↗</a></div>
+<details><summary>How to line up the replay</summary>
+<p>Enter the period and time left on the broadcast, then choose Find next. This selects the next event at or after that game moment within your filter. Rewind to the suggested start if needed. At a clock stoppage or edit, use the player and surrounding play to verify identity. No player connection, screen capture or automatic seeking.</p>
+<p>The shortlist deliberately contains contrasting outcomes. The full queue also groups events by study, so neither sample is fully blind. Some cut candidates are other missed shots. The question is a prompt, not a label. The play log omits some opportunities, including drives ending in passes. An entry records one possession across all its questions. Partial footage stays uncertain.</p>
+<p>Results are hidden in the interface only. Keep local notes private. This page sends no data. A listing check cannot verify playback or permission.</p>
+</details>
+</footer>
+</main>
+<script>
+'use strict'
+const data=/*QUEUE*/null
+const $=id=>document.getElementById(id)
+const questions={
+ PD03:"At Anunoby’s last dribble or catch, where is the second defender? Is there a passing lane?",
+ TS06:"After the opponent scores, which good look comes first? Track any reset or interruption.",
+ TS05:"At release, did anyone cut from the top? Who is above the ball and able to retreat?",
+ PD07:"Watch Brunson’s last step. Is the defender dropping or stepping up? Describe the release."
+}
+const period=q=>q<=4?'Q'+q:'OT'+(q-4)
+function clock(t){
+ const s=Math.round(t*10)
+ return Math.floor(s/600)+':'+String(Math.floor(s/10)%60).padStart(2,'0')+(s%10?'.'+s%10:'')
+}
+const preferred=['401910160','401910071','401909878']
+for(const id of new Set([...preferred,...Object.keys(data.games).sort((a,b)=>data.games[a].title.localeCompare(data.games[b].title))])){
+ if(data.games[id])$('game').add(new Option(data.games[id].title,id))
+}
+let queue=[],index=0,active,notes={},sessionOnly=false
+const drafts=new Map()
+let draftKey
+function remember(){
+ if(draftKey&&!$('form').hidden)drafts.set(draftKey,[$('rating').value,$('note').value])
+}
+const prefix='knicks-clock-20261223-v1:'
+const key=p=>prefix+$('reviewer').value+':'+p.game+':'+p.id
+function read(p){
+ const k=key(p)
+ if(notes[k])return notes[k]
+ try{return JSON.parse(localStorage.getItem(k))}catch{return null}
+}
+function load(){
+ const g=$('game').value,s=$('study').value,a=data.games[g]
+ $('access').textContent=(a.verified?'Replay listing and TV schedule matched':a.listed?'Team index match only':'No current listing check')+' · Playback unverified'
+ const rows=data.plays.filter(p=>p.game===g)
+ $('quarter').replaceChildren()
+ for(let q=1;q<=Math.max(4,...rows.map(p=>p.q));q++)$('quarter').add(new Option(period(q),q))
+ queue=rows.map(p=>{
+  const codes=Object.keys(p.studies).filter(k=>(s==='all'||s===k)&&($('sample').value==='all'||p.studies[k].selected))
+  return {...p,codes}
+ }).filter(p=>p.codes.length).sort((a,b)=>a.q-b.q||b.t-a.t)
+ index=Math.max(0,queue.findIndex(p=>!read(p)))
+ show()
+}
+function show(){
+ remember()
+ active=queue[index]
+ $('form').reset()
+ $('error').textContent=sessionOnly?'Browser storage unavailable. Export before closing.':''
+ $('message').textContent=''
+ $('stored').textContent=''
+ $('result').hidden=true
+ $('result').textContent=''
+ $('form').hidden=true
+ $('saved').hidden=true
+ $('prev').disabled=index<=0
+ $('next').disabled=index>=queue.length-1
+ const saved=queue.filter(p=>read(p)).length
+ $('progress').max=queue.length||1
+ $('progress').value=saved
+ $('count').textContent=saved+' of '+queue.length+' observations saved'
+ $('skip').disabled=saved===queue.length
+ $('position').textContent=active?(index+1)+' / '+queue.length:''
+ if(!active){
+   $('begin').textContent='No cues'
+   $('target').textContent='Try all candidates or another game.'
+   $('cue').textContent=''
+   return
+ }
+ const start=Math.max(...active.codes.map(k=>active.studies[k].start))
+ $('begin').textContent=period(active.q)+' · '+clock(start)
+ $('target').textContent='Play log near '+clock(active.t)+' · allow for clock lag'
+ $('cue').replaceChildren()
+ for(const k of active.codes){
+  const p=document.createElement('p')
+  p.textContent=questions[k]
+  $('cue').append(p)
+ }
+ $('quarter').value=active.q
+ $('time').value=''
+ draftKey=key(active)
+ const r=read(active)
+ if(!r&&drafts.has(draftKey)){
+   const [rating,note]=drafts.get(draftKey)
+   $('rating').value=rating
+   $('note').value=note
+ }
+ $('form').hidden=!!r
+ $('saved').hidden=!r
+ if(r)$('stored').textContent=r.visibility+'\n'+r.note
+}
+function move(i){
+ if(i<0||i>=queue.length)return
+ index=i
+ show()
+}
+$('prev').onclick=()=>move(index-1)
+$('next').onclick=()=>move(index+1)
+$('skip').onclick=()=>{
+ for(let n=1;n<=queue.length;n++){
+  const i=(index+n)%queue.length
+  if(!read(queue[i])){move(i);return}
+ }
+}
+for(const id of ['game','sample','study','reviewer'])$(id).onchange=load
+$('seek').onsubmit=e=>{
+ e.preventDefault()
+ const q=Number($('quarter').value),match=/^(\d{1,2}):([0-5]\d(?:\.\d)?)$/.exec($('time').value.trim())
+ const t=match?Number(match[1])*60+Number(match[2]):NaN
+ if(!Number.isFinite(t)||t>(q<=4?720:300)){
+   $('message').textContent='Enter a valid clock, such as 9:35 or 0:42.6.'
+   return
+ }
+ const i=queue.findIndex(p=>p.q>q||p.q===q&&p.t<=t)
+ if(i<0){$('message').textContent='No later cue in this game and filter.';return}
+ move(i)
+ $('message').textContent=active.q>q?'The next cue is in a later period.':t<Math.max(...active.codes.map(k=>active.studies[k].start))?'Rewind to include the lead-in.':'Next cue selected.'
+}
+$('form').onsubmit=e=>{
+ e.preventDefault()
+ if(!active||read(active)){show();return}
+ const note=$('note').value.trim()
+ if(!note&&$('rating').selectedIndex===1){
+   $('error').textContent='Record a concrete observation or choose another visibility status.'
+   return
+ }
+ const record={reviewer:$('reviewer').value,game:active.game,event:active.id,period:active.q,clock:clock(active.t),questions:active.codes,visibility:$('rating').value,note,at:new Date().toISOString()}
+ try{localStorage.setItem(key(active),JSON.stringify(record))}catch{sessionOnly=true}
+ notes[key(active)]=record
+ drafts.delete(key(active))
+ draftKey=null
+ show()
+}
+$('reveal').onclick=()=>{
+ if(!active||!read(active))return
+ $('result').textContent=Object.entries(active.studies).map(([k,v])=>k+' · '+v.label+(v.between?' ('+v.between+' intervening events)':'')).join(' / ')
+ $('result').hidden=false
+}
+$('export').onclick=()=>{
+ const entries=data.plays.map(read).filter(Boolean)
+ if(!entries.length){$('error').textContent='No observations saved for this reviewer.';return}
+ const a=document.createElement('a')
+ a.href=URL.createObjectURL(new Blob([JSON.stringify(entries,null,2)],{type:'application/json'}))
+ a.download='Knicks-review-'+$('reviewer').value+'.json'
+ a.click()
+ setTimeout(()=>URL.revokeObjectURL(a.href),2500)
+}
+function openFocus(){
+ const focus=location.hash.slice(1)
+ const cue={PD03:['401910160','401910160186'],TS06:['401910071','40191007153'],TS05:['401909878','40190987826'],PD07:['401910071','401910071631']}
+ if(!Object.hasOwn(cue,focus)){load();return}
+ const [game,event]=cue[focus]
+ $('game').value=game
+ $('study').value=focus
+ $('sample').value='priority'
+ load()
+ if(!queue.some(p=>p.id===event)){$('sample').value='all';load()}
+ move(queue.findIndex(p=>p.id===event))
+}
+window.addEventListener('hashchange',openFocus)
+openFocus()
+</script>
+</html>
