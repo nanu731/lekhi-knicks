@@ -1,5 +1,6 @@
 """Change-triggered local replay. No model, network, allowance or dispatch operations."""
 
+import fcntl
 import hashlib
 import json
 import os
@@ -28,7 +29,7 @@ def snapshot():
     paths += list(DATA.glob("*.py")) + [DATA / "clocks.swift"]
     paths += [
         p
-        for p in INBOX.iterdir()
+        for p in INBOX.glob("*")
         if p.suffix in (".mp4", ".mov", ".m4v") and p.stem.isdecimal()
     ]
     tokens = []
@@ -37,7 +38,14 @@ def snapshot():
             raise ValueError("Symlink in replay inputs")
         if p.exists():
             info = p.stat()
-            tokens.append([str(p.relative_to(DATA)), info.st_size, info.st_mtime_ns])
+            tokens.append(
+                [
+                    str(p.relative_to(DATA)),
+                    info.st_size,
+                    info.st_mtime_ns,
+                    info.st_ctime_ns,
+                ]
+            )
     return hashlib.sha256(json.dumps(tokens).encode()).hexdigest()
 
 
@@ -80,16 +88,41 @@ def save(data):
     temp.replace(STATUS)
 
 
+def outputs():
+    names = (
+        "audit.json",
+        "comparisons.json",
+        "coverage.json",
+        "cues.csv",
+        "film_queue.csv",
+        "hart_screen.csv",
+        "local_cues.csv",
+        "opportunities.csv",
+        "rotations.json",
+        "screens.csv",
+    )
+    return {
+        name: hashlib.sha256((OUT / name).read_bytes()).hexdigest()
+        for name in names
+        if (OUT / name).is_file()
+    }
+
+
 def main():
     os.umask(0o077)
     old = json.loads(STATUS.read_text()) if STATUS.exists() else {}
     stamp = snapshot()
-    if old.get("inputs") == stamp and old.get("state") == "processed":
+    if (
+        old.get("inputs") == stamp
+        and old.get("state") == "processed"
+        and old.get("outputs") == outputs()
+    ):
         return
-    if old.get("inputs") == stamp and old.get("state") == "failed":
+    failures = old.get("failures", 0) if old.get("inputs") == stamp else 0
+    if old.get("state") == "failed" and failures >= 2:
         return
     if old.get("inputs") != stamp or old.get("state") != "pending":
-        save(dict(inputs=stamp, state="pending"))
+        save(dict(inputs=stamp, state="pending", failures=failures))
         return
     save(dict(inputs=stamp, state="running"))
     try:
@@ -112,6 +145,7 @@ def main():
             dict(
                 inputs=stamp,
                 state="processed",
+                outputs=outputs(),
                 at=int(time.time()),
                 clock_status=Counter(r["status"] for r in cues),
                 reviews=agreement(),
@@ -121,9 +155,18 @@ def main():
             )
         )
     except Exception as exc:
-        save(dict(inputs=stamp, state="failed", error=str(exc)[:240]))
+        save(
+            dict(
+                inputs=stamp,
+                state="failed",
+                failures=failures + 1,
+                error=str(exc)[:240],
+            )
+        )
         raise
 
 
 if __name__ == "__main__":
-    main()
+    with (OUT / "automatic.lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        main()

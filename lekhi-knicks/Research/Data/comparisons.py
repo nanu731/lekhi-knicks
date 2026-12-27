@@ -57,7 +57,18 @@ def after_board(rows, i):
             )
         ):
             return "interrupted"
-        if "Violation" in r["type_text"] or "Replay" in r["type_text"]:
+        if any(
+            word in r["type_text"].casefold()
+            for word in (
+                "violation",
+                "replay",
+                "review",
+                "challenge",
+                "kicked ball",
+                "delay of game",
+                "delay technical",
+            )
+        ):
             return "interrupted"
     return (
         "no early shot"

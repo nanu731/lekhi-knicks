@@ -292,6 +292,21 @@ class ComparisonTests(unittest.TestCase):
         )
         stop = dict(end, is_field_goal="false", is_turnover="true")
         self.assertEqual(after_board([start, stop, end], 0), "interrupted")
+        for kind in [
+            "Kicked Ball",
+            "Challenge",
+            "Ref-Initiated Review (Overturned)",
+            "Delay of Game",
+        ]:
+            pause = dict(
+                stop,
+                type_text=kind,
+                **{
+                    k: "false"
+                    for k in "is_turnover is_foul is_rebound is_timeout is_substitution is_jump_ball is_free_throw".split()
+                },
+            )
+            self.assertEqual(after_board([start, pause, end], 0), "interrupted")
         self.assertEqual(
             after_board([dict(start, clock_display_value="0:02")], 0), "short period"
         )
@@ -311,6 +326,9 @@ class AutomationChecks(unittest.TestCase):
             patch.object(automatic, "snapshot", return_value="a") as snapshot,
             patch.object(automatic.subprocess, "run") as run,
             patch.object(automatic, "read", return_value=[]),
+            patch.object(
+                automatic, "outputs", return_value={"test": "first"}
+            ) as outputs,
         ):
             run.return_value.returncode = 0
             automatic.main()
@@ -329,3 +347,25 @@ class AutomationChecks(unittest.TestCase):
             self.assertEqual(
                 json.loads(automatic.STATUS.read_text())["state"], "failed"
             )
+
+            automatic.main()
+            with self.assertRaises(RuntimeError):
+                automatic.main()
+            automatic.main()
+            self.assertEqual(run.call_count, 3)
+            snapshot.return_value = "c"
+            run.return_value.returncode = 0
+            automatic.main()
+            automatic.main()
+            outputs.return_value = {}
+            automatic.main()
+            self.assertEqual(
+                json.loads(automatic.STATUS.read_text())["state"], "pending"
+            )
+
+    def test_mixed_period(self):
+        from local_film import scopes
+
+        self.assertEqual(
+            scopes({"TS02", "TS04", "TS05", "PD05"}), ("TS02", "PD05 TS04 TS05")
+        )

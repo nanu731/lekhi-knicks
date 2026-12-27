@@ -63,6 +63,7 @@ def locate(runs, period, clock):
 
 
 def scan(path):
+    before = path.stat()
     with path.open("rb") as f:
         hasher = hashlib.sha256()
         for block in iter(lambda: f.read(1048576), b""):
@@ -76,7 +77,6 @@ def scan(path):
         + ".json"
     )
     if not cache.exists():
-        before = path.stat()
         proc = subprocess.run(
             ["/usr/bin/swift", str(READER), str(path)],
             capture_output=True,
@@ -85,12 +85,17 @@ def scan(path):
             check=True,
         )
         observations = [observation(line) for line in proc.stdout.splitlines()]
-        if not observations or path.stat().st_mtime_ns != before.st_mtime_ns:
+        if not observations or path.stat().st_ctime_ns != before.st_ctime_ns:
             raise ValueError("Empty or changed film")
         temp = cache.with_suffix(".tmp")
         temp.write_text(json.dumps(observations))
         temp.replace(cache)
     return match(json.loads(cache.read_text()))
+
+
+def scopes(studies):
+    period = studies & {"PD05", "TS04", "TS05"}
+    return " ".join(sorted(studies - period)), " ".join(sorted(period))
 
 
 def main():
@@ -113,14 +118,24 @@ def main():
         runs = scan(films[0]) if films else {}
         for e, (q, clock, studies) in items.items():
             status, t = locate(runs, q, clock) if films else ("no local film", "")
-            if studies <= {"PD05", "TS04", "TS05"}:
+            event_scope, period_scope = scopes(studies)
+            if not event_scope:
                 status, t = "continuous period required", ""
-            report.append([g, e, q, clock, " ".join(sorted(studies)), status, t])
+            report.append([g, e, q, clock, event_scope, period_scope, status, t])
     path = OUT / "local_cues.csv"
     with path.with_suffix(".tmp").open("w", newline="") as f:
         w = csv.writer(f)
         w.writerow(
-            ["game", "event", "period", "clock", "studies", "status", "video_seconds"]
+            [
+                "game",
+                "event",
+                "period",
+                "clock",
+                "event_studies",
+                "continuous_period_required",
+                "status",
+                "video_seconds",
+            ]
         )
         w.writerows(report)
     path.with_suffix(".tmp").replace(path)
