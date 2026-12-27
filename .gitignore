@@ -221,3 +221,7 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Keep local game logs, film and review workspaces off GitHub.
+/lekhi-knicks/Research/Data/Local/
+/lekhi-knicks/.obsidian/
