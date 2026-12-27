@@ -160,6 +160,7 @@ def process(g, rows):
     shots = defaultdict(Counter)
     names = {}
     late = []
+    close = 1
     for period, group in groupby(rows, lambda r: r["q"]):
         seq = list(group)
         last = 720 if period <= 4 else 300
@@ -182,7 +183,14 @@ def process(g, rows):
                         for who in active[side]:
                             p[side, who]["min"] += delta / 60
                         if side == NY:
-                            d[side][lineup(active[NY]) + "min"] += delta / 60
+                            base = lineup(active[NY])
+                            d[side][base + "min"] += delta / 60
+                            d[side][
+                                base
+                                + str(int(TOWNS in active[NY]))
+                                + str(close)
+                                + "min"
+                            ] += delta / 60
                 if yes(r, "is_substitution"):
                     x, y = r["sub_out_player_id"], r["sub_in_player_id"]
                     active[t].remove(x)
@@ -193,6 +201,7 @@ def process(g, rows):
                         back[y] = [int(exits[y] - clock >= 240), 0]
                         p[t, y]["returns"] += 1
             last = clock
+            close = int(abs(int(r["home_score"]) - int(r["away_score"])) <= 10)
             if t not in teams:
                 continue
             opp = teams[1] if t == teams[0] else teams[0]
@@ -247,6 +256,8 @@ def process(g, rows):
                 and r["is_end_period_heave"] == "false"
                 and r["points_attempted"] == "3"
             ):
+                # Shot coordinates do not depend on reconstructing the ten players.
+                p[t, sh][zone(r)] += 1
                 shots[t, sh]["a"] += 1
                 shots[t, sh]["m"] += made(r)
             if yes(r, "is_foul") and r["foul_class"] not in ("offensive", "charge"):
@@ -269,6 +280,7 @@ def process(g, rows):
                         n = trip(seq, i, t)
                         if n == 2:
                             d[t]["bonus"] += n
+                            d[t]["on_fifth"] += int(val == 5)
                             d[t]["confirmed"] += int(yes(r, "in_penalty"))
             if not active:
                 continue
@@ -283,7 +295,6 @@ def process(g, rows):
                 if three:
                     p[t, sh]["3"] += 1
                     p[t, sh]["3m"] += made(r)
-                    p[t, sh][zone(r)] += 1
                 if t == NY:
                     for pref in [
                         groupname,
@@ -304,6 +315,9 @@ def process(g, rows):
             if yes(r, "is_turnover"):
                 if t == NY:
                     d[t][groupname + "to"] += 1
+                    d[t][
+                        groupname + str(int(TOWNS in active[t])) + str(band(r)) + "to"
+                    ] += 1
                 who = r["turnover_player_id"]
                 p[t, who]["allto"] += 1
                 p[t, who]["dead"] += r["is_live_ball_turnover"] == "false"
@@ -629,12 +643,25 @@ def analyze():
     )
     base = compare(jh, wings, "low high arc unknown")
     train, test = base["early"][:3], base["late"][:3]
+    # Fix peer eligibility on validated minutes, then restore all available locations.
+    base["peers"] = vector(
+        pool(c for g in other for (_, who), c in g["p"].items() if who in wings),
+        base["keys"],
+    )
+    restricted = workout(pool([c for c, g in zip(jh[19:], ny[19:]) if g["valid"]]))
+
+    def omit_gain(skip):
+        sample = workout(pool([c for c, o in zip(jh[19:], opps[19:]) if o != skip]))
+        return 100 * (variation([1] * 3, sample) - variation(train, sample))
+
     counts = np.asarray([workout(c) for c in jh[19:]])
     draws = np.random.default_rng(331).multinomial(10, [0.1] * 10, 20000) @ counts
     ok = draws[draws.sum(axis=1) > 0]
     shares = ok / ok.sum(axis=1)[:, None]
     gains = (np.abs(shares - 1 / 3) - np.abs(shares - mix(train))).sum(axis=1) * 50
     r["PD13"] = dict(
+        restricted_errors=[variation(x, restricted) for x in [train, [1] * 3]],
+        omit_gain=[omit_gain(o) for o in sorted(set(opps[19:]))],
         gain_interval=np.quantile(gains, [0.0025, 0.9975]).tolist(),
         valid=len(ok),
         **base,
@@ -714,13 +741,13 @@ def analyze():
         }
 
     r["TS12"] = dict(
-        **club("open bonus confirmed late_awards", "bonus", "open", 1),
+        **club("open bonus confirmed late_awards on_fifth", "bonus", "open", 1),
         matched=common(cells(pool(team)), cells(league)),
     )
     units_ = ["B", "O", "BO", "neither", "on"]
 
-    def strata(c, p):
-        return {k: (c[p + k + "3"], c[p + k + "att"]) for k in ("00", "01", "10", "11")}
+    def strata(c, p, num="3", den="att"):
+        return {k: (c[p + k + num], c[p + k + den]) for k in ("00", "01", "10", "11")}
 
     r["TS13"] = dict(
         units={
@@ -728,6 +755,11 @@ def analyze():
             for k in units_
         },
         primary=screen([vector(c, "B3 Batt O3 Oatt") for c in team], opps, 100),
+        rim=[common(strata(c, "B", "rim"), strata(c, "O", "rim")) for c in team],
+        turnovers=[
+            common(strata(c, "B", "to", "min"), strata(c, "O", "to", "min"))
+            for c in team
+        ],
         within=[common(strata(c, "B"), strata(c, "O")) for c in team],
     )
     r["TS14"] = forecast(gs)

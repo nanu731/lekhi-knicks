@@ -92,3 +92,29 @@ class FrozenScreens(unittest.TestCase):
         self.assertEqual(a.forecast(games)["primary"]["counts"][:2], [9, 29])
         with self.assertRaises(ValueError):
             a.forecast(games + [games[-1]])
+
+    def test_locations_survive_missing_lineup(self):
+        from unittest.mock import patch
+
+        row = dict.fromkeys(a.FIELDS, "false")
+        row.update(
+            away_team_id=a.NY,
+            home_team_id="x",
+            team_id=a.NY,
+            sec=30,
+            q=1,
+            shooter_player_id=a.HART,
+            is_field_goal="true",
+            points_attempted="3",
+            coordinate_x_raw="24",
+            coordinate_y_raw="27",
+            home_score="0",
+            away_score="0",
+        )
+        with patch.object(a, "units", return_value=None):
+            result = a.process("sample", [row])
+        self.assertFalse(result["valid"])
+        player = result["p"][a.NY, a.HART]
+        self.assertEqual(player["arc"], 1)
+        self.assertEqual(player["min"], 0)
+        self.assertFalse(result["d"][a.NY])
