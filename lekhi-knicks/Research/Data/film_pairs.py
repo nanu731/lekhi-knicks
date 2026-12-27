@@ -7,6 +7,7 @@ import json
 import os
 import subprocess
 import tempfile
+from statistics import median
 from collections import Counter
 from itertools import groupby
 from pathlib import Path
@@ -14,7 +15,7 @@ from pathlib import Path
 from comparisons import board, made, yes
 from local_film import INBOX, locate, scan
 from opportunities import BRUNSON, NY, OG, shot
-from study000 import LOCAL, OUT, SOURCE, read, verify
+from study000 import LOCAL, OUT, SOURCE, read, seconds, verify
 
 
 def candidates(rows):
@@ -109,10 +110,29 @@ def locked_pairs(pool, saved):
     return chosen
 
 
+def horn_time(runs, period, target):
+    """Provisional only. A last-second target cannot have a full second after it."""
+    tails = [r for r in runs.get(period, []) if r[-1][2] < 1]
+    if len(tails) != 1 or len(tails[0]) < 7:
+        return None
+    tail = tails[0][-7:]
+    if tail[-1][2] > target or tail[0][2] < target + 5:
+        return None
+    times = [at + left - target for at, _, left in tail]
+    if max(times) - min(times) > 0.6:
+        return None
+    return median(times)
+
+
 def window(runs, item):
     q = item["period"]
     status, end = locate(runs, q, item["clock"])
-    if status != "clock candidate":
+    target = seconds(item["clock"])
+    if target < 1:
+        end = horn_time(runs, q, target)
+        if end is None:
+            return None
+    elif status != "clock candidate":
         return None
     start = end - 18
     if item["start"]:
@@ -255,6 +275,8 @@ def main():
             if source.stat().st_ctime_ns != before:
                 raise ValueError("Source changed. Discard candidate.")
             r.update(clip=dest.name, status="verify identity and visibility")
+            if seconds(r["clock"]) < 1:
+                r["status"] = "verify horn, identity and visibility"
         records.extend(chosen if args.locked else pool)
     out = OUT / ("shortlist_status.csv" if args.locked else "contrast_queue.csv")
     with tempfile.NamedTemporaryFile(mode="w", dir=OUT, newline="", delete=False) as f:
