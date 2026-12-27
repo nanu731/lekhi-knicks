@@ -81,3 +81,24 @@ class FilmPairs(unittest.TestCase):
             dict(event(3), is_end_period_heave="true"),
         ]
         self.assertFalse(any(x["study"] == "TS06" for x in candidates(rows)))
+
+    def test_locked_pairs_do_not_change_when_a_clock_is_missing(self):
+        from film_pairs import locked_pairs
+
+        pool = list(candidates([event(1), event(2)]))
+        pool[0]["bounds"] = None
+        pool[1]["bounds"] = (14, 35)
+        saved = [
+            dict(r, between=str(r["between"]), selected=str(i == 0))
+            for i, r in enumerate(pool)
+        ]
+        self.assertEqual(locked_pairs(pool, saved), [pool[0]])
+        with self.assertRaises(ValueError):
+            locked_pairs(pool, [dict(saved[0], clock="1:02"), saved[1]])
+
+    def test_overtime_clock(self):
+        from local_film import observation
+
+        self.assertEqual(observation("42.0\tOT 4:06"), (42.0, "5", 246))
+        self.assertIsNone(observation("42.0\tOT 8:06"))
+        self.assertIsNone(observation("42.0\t4TH OT 4:06"))

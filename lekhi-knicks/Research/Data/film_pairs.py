@@ -92,6 +92,22 @@ def pick(rows):
     return [r for _, r in chosen.values()]
 
 
+def locked_pairs(pool, saved):
+    """Select the exact saved events even when other clocks match better."""
+    fields = "event period clock start between study group".split()
+    if not saved or len(saved) != len(pool):
+        raise ValueError("Shortlist coverage changed")
+    chosen = []
+    for item, old in zip(pool, saved):
+        if old["selected"] not in ("True", "False") or any(
+            str(item[k]) != old[k] for k in fields
+        ):
+            raise ValueError("Shortlist changed")
+        if old["selected"] == "True":
+            chosen.append(item)
+    return chosen
+
+
 def window(runs, item):
     q = item["period"]
     status, end = locate(runs, q, item["clock"])
@@ -144,7 +160,19 @@ def main():
         default=[],
         help="Additional focal event IDs to retain alongside matched candidates.",
     )
+    parser.add_argument(
+        "--locked",
+        action="store_true",
+        help="Use the frozen shortlist.csv without changing the companion queue.",
+    )
     args = parser.parse_args()
+    if args.locked and args.include:
+        parser.error("Cannot add events to a locked shortlist")
+    saved = read(OUT / "shortlist.csv") if args.locked else []
+    if args.locked and {x["game"] for x in saved} != {
+        x["game_id"] for x in read(SOURCE / "index.csv")
+    }:
+        raise ValueError("Shortlist games changed")
     print("Verified inputs", verify())
     records = []
     for game in read(SOURCE / "index.csv"):
@@ -183,11 +211,21 @@ def main():
                 else "clock candidate",
             )
             r["bounds"] = bounds
-        eligible = [x for x in pool if x["bounds"]] if runs is not None else pool
-        chosen = pick(eligible)
-        chosen.extend(
-            [x for x in eligible if x["event"] in args.include and x not in chosen]
+        chosen = (
+            locked_pairs(pool, [x for x in saved if x["game"] == g])
+            if args.locked
+            else pick(pool)
         )
+        chosen.extend(x for x in pool if x["event"] in args.include and x not in chosen)
+        # A shared play needs a single excerpt with the earliest available lead-in.
+        if args.locked:
+            for item in chosen:
+                if item["bounds"]:
+                    item["bounds"] = min(
+                        x["bounds"]
+                        for x in chosen
+                        if x["event"] == item["event"] and x["bounds"]
+                    )
         for r in chosen:
             r["selected"] = True
             if not r["bounds"]:
@@ -207,8 +245,8 @@ def main():
             if source.stat().st_ctime_ns != before:
                 raise ValueError("Source changed. Discard candidate.")
             r.update(clip=dest.name, status="verify identity and visibility")
-        records.extend(pool)
-    out = OUT / "contrast_queue.csv"
+        records.extend(chosen if args.locked else pool)
+    out = OUT / ("shortlist_status.csv" if args.locked else "contrast_queue.csv")
     with tempfile.NamedTemporaryFile(mode="w", dir=OUT, newline="", delete=False) as f:
         writer = csv.DictWriter(f, fieldnames=list(records[0]))
         writer.writeheader()

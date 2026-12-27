@@ -19,8 +19,14 @@ CLOCK = re.compile(r"(?<![\d:])((?:1[012]|0?[0-9]):[0-5]\d(?:\.\d)?)(?![\d:])")
 def observation(line):
     at, text = line.split("\t", 1)
     periods = {a or b for a, b in PERIOD.findall(text)}
+    if re.search(r"\b(?:OT|1OT|OT1|OVERTIME)\b", text, re.I):
+        periods.add("5")
     clocks = {seconds(x) for x in CLOCK.findall(text)}
-    if len(periods) != 1 or len(clocks) != 1 or max(clocks) > 720:
+    if (
+        len(periods) != 1
+        or len(clocks) != 1
+        or max(clocks) > (300 if "5" in periods else 720)
+    ):
         return None
     return float(at), periods.pop(), clocks.pop()
 
@@ -70,7 +76,7 @@ def scan(path):
             hasher.update(block)
         digest = hasher.hexdigest()
     cache = OUT / (
-        "clock-"
+        "clock-ot-"
         + digest
         + "-"
         + hashlib.sha256(READER.read_bytes()).hexdigest()[:12]
